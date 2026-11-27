@@ -2,8 +2,8 @@ pipeline {
     agent any
 
     environment {
-        DOCKER_USER = ""sharmilan6
-        APP_PORT = "8080" // Change to your app's internal port (e.g., 3000, 5000, 80)
+        DOCKER_USER = "sharmilan6"
+        APP_PORT = "80"
     }
 
     stages {
@@ -15,12 +15,12 @@ pipeline {
 
         stage('Build & Push to Dev') {
             when {
-                branch 'dev'
+                expression { env.GIT_BRANCH == 'origin/dev' || env.GIT_BRANCH == 'dev' }
             }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'USER', passwordVariable: 'PASS')]) {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_PASS_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
-                        echo "$PASS" | docker login -u "$USER" --password-stdin
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_PASS_USER" --password-stdin
                         docker build -t $DOCKER_USER/dev:latest .
                         docker push $DOCKER_USER/dev:latest
                     '''
@@ -30,15 +30,12 @@ pipeline {
 
         stage('Build, Push & Deploy Prod') {
             when {
-                anyOf {
-                    branch 'master'
-                    branch 'main'
-                }
+                expression { env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'origin/master' }
             }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'USER', passwordVariable: 'PASS')]) {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_PASS_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
-                        echo "$PASS" | docker login -u "$USER" --password-stdin
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_PASS_USER" --password-stdin
                         docker build -t $DOCKER_USER/prod:latest .
                         docker push $DOCKER_USER/prod:latest
                         docker stop capstone-app || true
