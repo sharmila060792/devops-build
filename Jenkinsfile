@@ -21,8 +21,8 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_PASS_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
                         echo "$DOCKER_PASS" | docker login -u "$DOCKER_PASS_USER" --password-stdin
-                        docker build -t $DOCKER_USER/dev:latest .
-                        docker push $DOCKER_USER/dev:latest
+                        docker build -t $DOCKER_USER/project1_dev:latest .
+                        docker push $DOCKER_USER/project1_dev:latest
                     '''
                 }
             }
@@ -36,8 +36,8 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_PASS_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
                         echo "$DOCKER_PASS" | docker login -u "$DOCKER_PASS_USER" --password-stdin
-                        docker build -t $DOCKER_USER/prod:latest .
-                        docker push $DOCKER_USER/prod:latest
+                        docker build -t $DOCKER_USER/project1_prod:latest .
+                        docker push $DOCKER_USER/project1_prod:latest
                         docker stop capstone-app || true
                         docker rm capstone-app || true
                         docker run -d --restart=always -p 80:$APP_PORT --name capstone-app $DOCKER_USER/prod:latest
