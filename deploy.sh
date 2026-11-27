@@ -35,4 +35,4 @@ docker compose -f docker-compose.yml ps
 
 echo "===================================="
 echo " Deployment completed successfully"
-echo "===================================="
+echo "======================================="
