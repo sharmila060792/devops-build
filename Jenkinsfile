@@ -1,130 +1,49 @@
-
 pipeline {
     agent any
 
     environment {
-        DOCKERHUB_USERNAME = 'sharmilan6'
-        APP_NAME = 'devops-build'
-        EC2_HOST = '54.198.95.209'
-        EC2_USER = 'ubuntu'
+        DOCKER_USER = "sharmilan6"
+        APP_PORT = "80"
     }
 
     stages {
-
-        stage('Checkout Code') {
+        stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Build Docker Image') {
-            steps {
-                script {
-                    if (env.BRANCH_NAME == 'dev') {
-                        env.DOCKER_IMAGE =
-                            "${DOCKERHUB_USERNAME}/dev:${BUILD_NUMBER}"
-                    }
-                    else if (env.BRANCH_NAME == 'main') {
-                        env.DOCKER_IMAGE =
-                            "${DOCKERHUB_USERNAME}/prod:${BUILD_NUMBER}"
-                    }
-
-                    sh 'docker build -t $DOCKER_IMAGE .'
-                }
-            }
-        }
-
-        stage('Push DEV Image') {
+        stage('Build & Push to Dev') {
             when {
-                branch 'dev'
+                expression { env.GIT_BRANCH == 'origin/dev' || env.GIT_BRANCH == 'dev' }
             }
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DH_USER',
-                        passwordVariable: 'DH_PASS'
-                    )
-                ]) {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_PASS_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
-                        echo "$DH_PASS" | docker login \
-                        -u "$DH_USER" --password-stdin
-
-                        docker push "$DOCKER_IMAGE"
-
-                        docker tag "$DOCKER_IMAGE" \
-                        "$DOCKERHUB_USERNAME/project1_dev:latest"
-
-                        docker push "$DOCKERHUB_USERNAME/project1_dev:latest"
-
-                        docker logout
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_PASS_USER" --password-stdin
+                        docker build -t $DOCKER_USER/project1_dev:latest .
+                        docker push $DOCKER_USER/project1_dev:latest
                     '''
                 }
             }
         }
 
-        stage('Push PROD Image') {
+        stage('Build, Push & Deploy Prod') {
             when {
-                branch 'main'
+                expression { env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'origin/master' }
             }
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DH_USER',
-                        passwordVariable: 'DH_PASS'
-                    )
-                ]) {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_PASS_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
-                        echo "$DH_PASS" | docker login \
-                        -u "$DH_USER" --password-stdin
-
-                        docker push "$DOCKER_IMAGE"
-
-                        docker tag "$DOCKER_IMAGE" \
-                        "$DOCKERHUB_USERNAME/project1_prod:latest"
-
-                        docker push "$DOCKERHUB_USERNAME/project1_prod:latest"
-
-                        docker logout
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_PASS_USER" --password-stdin
+                        docker build -t $DOCKER_USER/project1_prod:latest .
+                        docker push $DOCKER_USER/project1_prod:latest
+                        docker stop capstone-app || true
+                        docker rm capstone-app || true
+                        docker run -d --restart=always -p 80:$APP_PORT --name capstone-app $DOCKER_USER/prod:latest
                     '''
                 }
             }
-        }
-
-        stage('Deploy to EC2') {
-            when {
-                branch 'main'
-            }
-            steps {
-                sshagent(credentials: ['ec2-ssh-key']) {
-                    sh '''
-                        ssh -o StrictHostKeyChecking=no \
-                        $EC2_USER@$EC2_HOST "
-                            docker pull \
-                            $DOCKERHUB_USERNAME/prod:latest
-
-                            docker stop devops-app || true
-                            docker rm devops-app || true
-
-                            docker run -d \
-                            --name devops-app \
-                            --restart unless-stopped \
-                            -p 80:80 \
-                            $DOCKERHUB_USERNAME/prod:latest
-                        "
-                    '''
-                }
-            }
-        }
-    }
-
-    post {
-        success {
-            echo 'Pipeline completed successfully!'
-        }
-        failure {
-            echo 'Pipeline failed. Check Jenkins console output.'
         }
     }
 }
